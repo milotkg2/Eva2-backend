@@ -1,0 +1,53 @@
+name: Backend CI/CD
+
+on:
+  push:
+    branches:
+      - deploy
+
+env:
+  AWS_REGION: ${{ secrets.AWS_REGION }}
+  ECR_REGISTRY: ${{ secrets.ECR_REGISTRY }}
+  IMAGE_NAME: backend
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: "temurin"
+          cache: maven
+
+      - name: Test
+        run: mvn -B test
+
+      - name: Configure AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build image (Dockerfile)
+        run: docker build -t "${IMAGE_NAME}" .
+
+      - name: Tag and push
+        run: |
+          REG="${ECR_REGISTRY}"
+          IMG="${IMAGE_NAME}"
+          TAG="v1.0.${{ github.run_number }}"
+          docker tag "${IMG}:latest" "${REG}/${IMG}:${TAG}"
+          docker tag "${IMG}:latest" "${REG}/${IMG}:latest"
+          docker push "${REG}/${IMG}:${TAG}"
+          docker push "${REG}/${IMG}:latest"
